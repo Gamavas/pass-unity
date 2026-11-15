@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles the SDK's real sources against UnityStubs.cs and runs Tests.cs. C# 9, as in Unity 2021.
+       `-p:WebGL=true` compiles the WebGL backend instead of the desktop one. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants Condition="'$(WebGL)' == 'true'">$(DefineConstants);UNITY_WEBGL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Runtime/**/*.cs" />
+    <Compile Include="UnityStubs.cs" />
+    <Compile Include="Tests.cs" />
+  </ItemGroup>
+</Project>

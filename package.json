@@ -1,0 +1,25 @@
+{
+  "name": "fun.gamavas.pass",
+  "version": "0.1.0",
+  "displayName": "Gamavas Pass",
+  "description": "Sign in with Gamavas for Unity games: player accounts, achievements and XP that carry across games.",
+  "unity": "2021.3",
+  "documentationUrl": "https://developer.gamavas.fun/docs",
+  "author": {
+    "name": "Gamavas",
+    "url": "https://developer.gamavas.fun"
+  },
+  "keywords": [
+    "gamavas",
+    "login",
+    "oauth",
+    "achievements"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Gamavas/pass-unity.git"
+  },
+  "changelogUrl": "https://github.com/Gamavas/pass-unity/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/Gamavas/pass-unity/blob/main/LICENSE.md"
+}
