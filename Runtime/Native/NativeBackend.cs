@@ -31,6 +31,8 @@ namespace Gamavas.Pass
         public Task<UnlockResult> UnlockAsync(string key, bool notify) => _client.UnlockAsync(key);
         public Task<List<Achievement>> AchievementsAsync() => _client.AchievementsAsync();
         public Task<Progress> ProgressAsync() => _client.ProgressAsync();
+        public Task<bool> OwnsAsync() => _client.OwnsAsync();
+        public Task<bool> PurchaseAsync() => _client.PurchaseAsync();
     }
 
     /// <summary>Remembers the signed-in player in PlayerPrefs (per user, on this device).</summary>

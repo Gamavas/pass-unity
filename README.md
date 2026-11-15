@@ -13,10 +13,10 @@ Unity 2021.3 or later.
 In Unity: **Window → Package Manager → + → Add package from git URL…**:
 
 ```
-https://github.com/Gamavas/pass-unity.git#v0.1.0
+https://github.com/Gamavas/pass-unity.git#v0.2.0
 ```
 
-Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.1.0"`.
+Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.2.0"`.
 
 ## 1. Connect your game
 
@@ -75,6 +75,21 @@ Progress me = await GamavasPass.ProgressAsync(); // level, title, xp
 Unlocking again changes nothing. On WebGL, Gamavas shows an "Achievement unlocked" notice (pass `notify: false` to show your own); on desktop, show your own.
 
 Achievements marked "only your server" can't be unlocked from the game: unlock them from your server with an API key (see the docs).
+
+## 4. Paid games
+
+Set a price on your app's **Store** page in the developer portal, then:
+
+```csharp
+if (!await GamavasPass.OwnsAsync())
+{
+    bool bought = await GamavasPass.PurchaseAsync(); // WebGL: popup (call from a click). Desktop: browser.
+    if (!bought) return;                            // closed, or didn't buy
+}
+StartGame();
+```
+
+Players pay by card or with purchased Gamavas coins; you get 90% of the price. On desktop, `PurchaseAsync` checks every few seconds until the game is owned (up to 15 minutes).
 
 ## WebGL: add the script to your template
 

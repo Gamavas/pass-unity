@@ -108,6 +108,15 @@ namespace Gamavas.Pass.Core
             return UnlockResult.From(await ApiAsync(HttpMethod.Post, "/achievements/" + Uri.EscapeDataString(key) + "/unlock", accessToken));
         }
 
+        /// <summary>Whether the player owns your game (bought it, or it's free).</summary>
+        public async Task<bool> OwnsAsync(string accessToken)
+        {
+            return Json.Bool(await ApiAsync(HttpMethod.Get, "/entitlement", accessToken), "owned");
+        }
+
+        /// <summary>The page where a player buys your game (card or purchased coins).</summary>
+        public string CheckoutUrl => PassUrls.Site(Issuer) + "/pass/checkout?client_id=" + Uri.EscapeDataString(ClientId);
+
         public async Task<string> BeatAsync(string accessToken, string sessionId)
         {
             var json = Json.Write(new Dictionary<string, object> { ["sessionId"] = sessionId });
@@ -176,6 +185,13 @@ namespace Gamavas.Pass.Core
             var trimmed = issuer.TrimEnd('/');
             if (trimmed.EndsWith("/api/auth", StringComparison.Ordinal)) trimmed = trimmed.Substring(0, trimmed.Length - "/api/auth".Length);
             return trimmed + "/api/pass/v1";
+        }
+
+        /// <summary>Gamavas's site, from the issuer: …/api/auth → the site.</summary>
+        public static string Site(string issuer)
+        {
+            var trimmed = issuer.TrimEnd('/');
+            return trimmed.EndsWith("/api/auth", StringComparison.Ordinal) ? trimmed.Substring(0, trimmed.Length - "/api/auth".Length) : trimmed;
         }
 
         public static string Authorize(string issuer, string clientId, string redirectUri, IEnumerable<string> scopes, string state, string nonce, string challenge)

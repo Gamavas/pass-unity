@@ -110,6 +110,9 @@ static class Program
         public int RefreshCount;
         public bool Disconnected;
         public string Nonce = "n1";
+        public int EntitlementChecks;
+        /// <summary>The game counts as owned after this many entitlement checks.</summary>
+        public int OwnedAfter = int.MaxValue;
 
         static string IdToken(string nonce) =>
             "x." + Pkce.Base64Url(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["iss"] = "https://g.example/api/auth", ["aud"] = "c1", ["nonce"] = nonce }))) + ".y";
@@ -137,6 +140,7 @@ static class Program
             else if (path.EndsWith("/achievements")) json = "{\"achievements\":[{\"key\":\"win\",\"name\":\"Win\",\"xp\":20,\"unlocked\":true}]}";
             else if (path.EndsWith("/me")) json = "{\"id\":\"u1\",\"xp\":30,\"level\":1,\"title\":\"Rookie\",\"toNextLevel\":20}";
             else if (path.EndsWith("/sessions/beat")) json = "{\"sessionId\":\"s1\"}";
+            else if (path.EndsWith("/entitlement")) { EntitlementChecks++; json = "{\"owned\":" + (EntitlementChecks > OwnedAfter ? "true" : "false") + ",\"free\":false,\"priceCents\":499}"; }
             else if (path.EndsWith("/oauth2/revoke")) json = "{}";
             else { status = HttpStatusCode.NotFound; json = "{}"; }
             return Reply(status, json);
@@ -183,6 +187,27 @@ static class Program
 
         await client.SignOutAsync();
         Check("client: sign out revokes and forgets", client.Player == null && store.Load("gamavas-pass:c1") == null && fake.Calls.Contains("POST /api/auth/oauth2/revoke"));
+
+        // Buying on desktop: the checkout opens in the browser, then it asks until the game is owned.
+        var fake4 = new FakeGamavas { OwnedAfter = 2 };
+        var api4 = new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake4));
+        string checkoutOpened = null;
+        var client4 = new PassClient(api4, new MemoryTokenStore(), url => { checkoutOpened = url; return true; });
+        await client4.FinishAsync("code", "v", "http://127.0.0.1:1/", "n1");
+        client4.PurchasePollInterval = TimeSpan.FromMilliseconds(50);
+        Check("purchase: not owned first", !await client4.OwnsAsync());
+        Check("purchase: opens the checkout and returns true once owned", await client4.PurchaseAsync() && checkoutOpened == "https://g.example/pass/checkout?client_id=c1");
+        var fake5 = new FakeGamavas();
+        var client5 = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake5)), new MemoryTokenStore(), url => true);
+        await client5.FinishAsync("code", "v", "http://127.0.0.1:1/", "n1");
+        client5.PurchasePollInterval = TimeSpan.FromMilliseconds(50);
+        client5.PurchaseTimeout = TimeSpan.FromMilliseconds(300);
+        Check("purchase: false if the player never buys", !await client5.PurchaseAsync());
+        using (var cancel = new CancellationTokenSource(150))
+        {
+            client5.PurchaseTimeout = TimeSpan.FromMinutes(5);
+            Check("purchase: false when the game cancels", !await client5.PurchaseAsync(cancel.Token));
+        }
 
         // The full desktop flow, with a fake browser that follows the authorize URL to the loopback.
         var fake3 = new FakeGamavas();

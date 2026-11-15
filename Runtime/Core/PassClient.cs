@@ -155,6 +155,36 @@ namespace Gamavas.Pass.Core
         public Task<List<Achievement>> AchievementsAsync() => Call(token => _api.AchievementsAsync(token));
         public Task<UnlockResult> UnlockAsync(string key) => Call(token => _api.UnlockAsync(token, key));
 
+        public Task<bool> OwnsAsync() => Call(token => _api.OwnsAsync(token));
+
+        /// <summary>How often PurchaseAsync asks whether the game is owned yet.</summary>
+        public TimeSpan PurchasePollInterval = TimeSpan.FromSeconds(3);
+        /// <summary>How long PurchaseAsync waits for the player to buy.</summary>
+        public TimeSpan PurchaseTimeout = TimeSpan.FromMinutes(15);
+
+        /// <summary>
+        /// Opens Gamavas's checkout in the player's browser and resolves true once they own the game.
+        /// A game can't see the browser tab close, so it asks until the game is owned, the
+        /// timeout passes (false) or `cancel` is triggered (e.g. the player pressed Back in your game).
+        /// </summary>
+        public async Task<bool> PurchaseAsync(CancellationToken cancel = default)
+        {
+            if (await OwnsAsync()) return true;
+            if (_openBrowser != null && !_openBrowser(_api.CheckoutUrl)) throw new GamavasPassException("browser", "Couldn't open the browser.");
+            var until = DateTime.UtcNow + PurchaseTimeout;
+            while (DateTime.UtcNow < until && !cancel.IsCancellationRequested)
+            {
+                try { await Task.Delay(PurchasePollInterval, cancel); }
+                catch (TaskCanceledException) { break; }
+                try
+                {
+                    if (await OwnsAsync()) return true;
+                }
+                catch (GamavasPassException e) when (e.Code == "network") { }
+            }
+            return false;
+        }
+
         /// <summary>Records play time for the developer's analytics. Call every 30 seconds while playing.</summary>
         public async Task BeatAsync()
         {

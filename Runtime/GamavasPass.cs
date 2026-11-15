@@ -63,6 +63,15 @@ namespace Gamavas.Pass
         /// </summary>
         public static Task<UnlockResult> UnlockAsync(string key, bool notify = true) => Backend.UnlockAsync(key, notify);
 
+        /// <summary>Whether the player owns your game: bought it, or it's free.</summary>
+        public static Task<bool> OwnsAsync() => Backend.OwnsAsync();
+
+        /// <summary>
+        /// Opens Gamavas's checkout (card or purchased coins) and returns true once the player owns
+        /// the game. WebGL: a popup, so call it from a click (or on press). Desktop: the browser.
+        /// </summary>
+        public static Task<bool> PurchaseAsync() => Backend.PurchaseAsync();
+
         /// <summary>Your game's achievements, with which the player has unlocked.</summary>
         public static Task<List<Achievement>> AchievementsAsync() => Backend.AchievementsAsync();
 
@@ -80,5 +89,7 @@ namespace Gamavas.Pass
         Task<UnlockResult> UnlockAsync(string key, bool notify);
         Task<List<Achievement>> AchievementsAsync();
         Task<Progress> ProgressAsync();
+        Task<bool> OwnsAsync();
+        Task<bool> PurchaseAsync();
     }
 }

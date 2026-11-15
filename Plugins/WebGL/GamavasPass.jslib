@@ -108,6 +108,21 @@ var GamavasPassLib = {
     });
   },
 
+  GamavasPass_Owns: function (id) {
+    GP.withPass(function (pass) {
+      GP.reply(id, pass.owns());
+    });
+  },
+
+  // The checkout is a popup too: same click rule as signing in.
+  GamavasPass_Purchase: function (id) {
+    GP.withPass(function (pass) {
+      GP.onGesture(function () {
+        GP.reply(id, pass.purchase());
+      });
+    });
+  },
+
   GamavasPass_Progress: function (id) {
     GP.withPass(function (pass) {
       GP.reply(id, pass.progress());

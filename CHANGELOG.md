@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (2026-11-15)
+
+- Paid games: `OwnsAsync` and `PurchaseAsync`. The checkout is a Gamavas popup on WebGL and the player's browser on desktop (card or purchased coins).
+
 ## 0.1.0 (2026-11-15)
 
 First release.
