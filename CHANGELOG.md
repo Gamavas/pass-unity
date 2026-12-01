@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (2026-12-01)
+
+- `GamavasPass.GetAccessTokenAsync()`: the player's access token (refreshed when needed; null when signed out) for your own server to verify with `@gamavas/pass-server`.
+
 ## 0.3.0 (2026-11-30)
 
 - Android and iOS: sign in through the system browser and a link back to the game (`com.studio.game:/pass`, from your bundle ID; set `RedirectUri` to change it). The sign-in finishes even if the phone closed the game meanwhile, and coming back without finishing ends `SignInAsync` as `cancelled` instead of leaving it waiting. See "Mobile" in the README.

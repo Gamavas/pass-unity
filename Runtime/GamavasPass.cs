@@ -90,6 +90,13 @@ namespace Gamavas.Pass
 
         /// <summary>The player's Gamavas level and XP.</summary>
         public static Task<Progress> ProgressAsync() => Backend.ProgressAsync();
+
+        /// <summary>
+        /// The player's access token, refreshed when needed, or null when signed out. Send it to your
+        /// own server, which asks Gamavas who it belongs to (@gamavas/pass-server's verifyPlayer)
+        /// instead of trusting a player ID from the game.
+        /// </summary>
+        public static Task<string> GetAccessTokenAsync() => Backend.GetAccessTokenAsync();
     }
 
     interface IPassBackend
@@ -104,5 +111,6 @@ namespace Gamavas.Pass
         Task<Progress> ProgressAsync();
         Task<bool> OwnsAsync();
         Task<bool> PurchaseAsync();
+        Task<string> GetAccessTokenAsync();
     }
 }

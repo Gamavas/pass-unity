@@ -22,6 +22,7 @@ namespace Gamavas.Pass
         [DllImport("__Internal")] static extern void GamavasPass_Progress(int id);
         [DllImport("__Internal")] static extern void GamavasPass_Owns(int id);
         [DllImport("__Internal")] static extern void GamavasPass_Purchase(int id);
+        [DllImport("__Internal")] static extern void GamavasPass_AccessToken(int id);
 
         readonly TaskCompletionSource<bool> _ready = new TaskCompletionSource<bool>();
         readonly Dictionary<int, TaskCompletionSource<object>> _pending = new Dictionary<int, TaskCompletionSource<object>>();
@@ -70,6 +71,8 @@ namespace Gamavas.Pass
         public async Task<bool> OwnsAsync() => await Request(GamavasPass_Owns) is bool owned && owned;
 
         public async Task<bool> PurchaseAsync() => await Request(GamavasPass_Purchase) is bool owned && owned;
+
+        public async Task<string> GetAccessTokenAsync() => await Request(GamavasPass_AccessToken) as string;
 
         internal void OnReady(string json)
         {

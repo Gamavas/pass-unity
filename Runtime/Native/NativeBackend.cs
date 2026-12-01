@@ -74,6 +74,7 @@ namespace Gamavas.Pass
         public Task<Progress> ProgressAsync() => _client.ProgressAsync();
         public Task<bool> OwnsAsync() => _client.OwnsAsync();
         public Task<bool> PurchaseAsync() => _client.PurchaseAsync();
+        public Task<string> GetAccessTokenAsync() => _client.GetAccessTokenAsync();
     }
 
     /// <summary>Remembers the signed-in player in PlayerPrefs (per user, on this device).</summary>

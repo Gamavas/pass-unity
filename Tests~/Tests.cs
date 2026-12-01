@@ -186,7 +186,9 @@ static class Program
         await Expect<GamavasPassException>("client: disconnected game is signed out", () => client2.UnlockAsync("win"), e => e.Code == "signed_out");
         Check("client: and forgets the player", client2.Player == null);
 
+        Check("client: the access token for your server is the current one", await client.GetAccessTokenAsync() == "at1");
         await client.SignOutAsync();
+        Check("client: no access token once signed out", await client.GetAccessTokenAsync() == null);
         Check("client: sign out revokes and forgets", client.Player == null && store.Load("gamavas-pass:c1") == null && fake.Calls.Contains("POST /api/auth/oauth2/revoke"));
 
         // Buying on desktop: the checkout opens in the browser, then it asks until the game is owned.

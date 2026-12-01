@@ -109,6 +109,13 @@ var GamavasPassLib = {
     });
   },
 
+  // Null when signed out. For the game's own server to verify (never needs a click).
+  GamavasPass_AccessToken: function (id) {
+    GP.withPass(function (pass) {
+      GP.reply(id, pass.getAccessToken());
+    });
+  },
+
   GamavasPass_Owns: function (id) {
     GP.withPass(function (pass) {
       GP.reply(id, pass.owns());

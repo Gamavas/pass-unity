@@ -13,10 +13,10 @@ Unity 2021.3 or later.
 In Unity: **Window → Package Manager → + → Add package from git URL…**:
 
 ```
-https://github.com/Gamavas/pass-unity.git#v0.3.0
+https://github.com/Gamavas/pass-unity.git#v0.4.0
 ```
 
-Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.3.0"`.
+Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.4.0"`.
 
 ## 1. Connect your game
 
@@ -139,6 +139,10 @@ While a signed-in player plays, the SDK reports play time every 30 seconds for y
 ```csharp
 GamavasPass.Init("YOUR_STAGING_CLIENT_ID", new GamavasPassOptions { Issuer = "https://staging.gamavas.fun/api/auth" });
 ```
+
+## Your server
+
+If your game has a server, get the player's access token with `string token = await GamavasPass.GetAccessTokenAsync();` (null when signed out). Send it to your own server, which asks Gamavas who it belongs to with `@gamavas/pass-server`'s `verifyPlayer`. Never trust a player ID your game sends.
 
 ## License
 
