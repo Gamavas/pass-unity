@@ -22,32 +22,41 @@ namespace Gamavas.Pass.Core
     }
 
     /// <summary>
-    /// Sign in with Gamavas for desktop games: opens the system browser (never an embedded web view,
-    /// so players can trust the page and use their saved passwords) and catches the return on a
-    /// loopback address. Plain .NET; the Unity layer supplies the browser and storage.
+    /// Sign in with Gamavas for desktop and mobile games: opens the system browser (never an
+    /// embedded web view, so players can trust the page and use their saved passwords) and catches
+    /// the return on a loopback address (desktop) or a deep link (mobile). Plain .NET; the Unity
+    /// layer supplies the browser, the links and storage.
     /// </summary>
     public sealed class PassClient
     {
         readonly PassApi _api;
         readonly ITokenStore _store;
         readonly Func<string, bool> _openBrowser;
+        readonly Func<IRedirectReceiver> _receivers;
         readonly string _storeKey;
+        readonly string _pendingKey;
         readonly SemaphoreSlim _refreshLock = new SemaphoreSlim(1, 1);
         TokenSet _tokens;
         string _sessionId;
+        IRedirectReceiver _active;
 
         public Player Player { get; private set; }
         public event Action<Player> PlayerChanged;
 
         /// <summary>How long to wait for the player to finish in the browser.</summary>
         public TimeSpan SignInTimeout = TimeSpan.FromMinutes(5);
+        /// <summary>How long a sign-in started before a restart can still finish (its code lasts less).</summary>
+        public TimeSpan PendingLifetime = TimeSpan.FromMinutes(10);
 
-        public PassClient(PassApi api, ITokenStore store, Func<string, bool> openBrowser)
+        /// <param name="receivers">Makes the receiver for each sign-in. Default: a loopback address (desktop).</param>
+        public PassClient(PassApi api, ITokenStore store, Func<string, bool> openBrowser, Func<IRedirectReceiver> receivers = null)
         {
             _api = api;
             _store = store ?? new MemoryTokenStore();
             _openBrowser = openBrowser;
+            _receivers = receivers ?? (() => new LoopbackReceiver());
             _storeKey = "gamavas-pass:" + api.ClientId;
+            _pendingKey = "gamavas-pass:pending:" + api.ClientId;
             var saved = _store.Load(_storeKey);
             if (saved == null) return;
             try
@@ -83,13 +92,105 @@ namespace Gamavas.Pass.Core
             var nonce = Pkce.RandomToken();
             var scopes = new List<string> { "openid", "profile", "offline_access", "progress" };
             if (email) scopes.Add("email");
-            using (var receiver = new LoopbackReceiver())
+            using (var receiver = _receivers())
             {
                 var url = PassUrls.Authorize(_api.Issuer, _api.ClientId, receiver.RedirectUri, scopes, state, nonce, Pkce.Challenge(verifier));
-                if (_openBrowser != null && !_openBrowser(url)) throw new GamavasPassException("browser", "Couldn't open the browser.");
-                var code = await receiver.WaitForCodeAsync(state, SignInTimeout, cancel);
-                return await FinishAsync(code, verifier, receiver.RedirectUri, nonce);
+                // Saved first: the phone may close the game while the browser is open.
+                if (receiver.SurvivesRestart) SavePending(state, verifier, nonce, receiver.RedirectUri);
+                _active = receiver;
+                try
+                {
+                    if (_openBrowser != null && !_openBrowser(url)) throw new GamavasPassException("browser", "Couldn't open the browser.");
+                    string code;
+                    try
+                    {
+                        code = await receiver.WaitForCodeAsync(state, SignInTimeout, cancel);
+                    }
+                    catch (GamavasPassException e) when (e.Code != "cancelled" && e.Code != "timeout")
+                    {
+                        // Declined or failed at Gamavas: nothing left to finish. A cancelled or
+                        // timed-out sign-in stays saved, so a link that comes late still works.
+                        ClearPending();
+                        throw;
+                    }
+                    ClearPending();
+                    return await FinishAsync(code, verifier, receiver.RedirectUri, nonce);
+                }
+                finally
+                {
+                    if (_active == receiver) _active = null;
+                }
             }
+        }
+
+        /// <summary>
+        /// Mobile: a link the game was opened with (or started by). Hands it to the waiting
+        /// sign-in; otherwise, if it's the return of a sign-in saved before the game restarted (or
+        /// one that already gave up), finishes it and raises <see cref="PlayerChanged"/>.
+        /// Returns the player it signed in, or null if the link wasn't a sign-in.
+        /// </summary>
+        public async Task<Player> HandleRedirectAsync(string url)
+        {
+            if (_active is DeepLinkReceiver live && live.Deliver(url)) return null;
+            var pending = LoadPending();
+            if (pending == null) return null;
+            if (!PassUrls.TryParseRedirect(url, pending.RedirectUri, out var query)) return null;
+            if (!query.TryGetValue("state", out var state) || state != pending.State) return null;
+            ClearPending();
+            if (DateTime.UtcNow - pending.CreatedUtc > PendingLifetime) return null;
+            if (query.ContainsKey("error") || !query.TryGetValue("code", out var code) || string.IsNullOrEmpty(code)) return null;
+            return await FinishAsync(code, pending.Verifier, pending.RedirectUri, pending.Nonce);
+        }
+
+        /// <summary>
+        /// Mobile: the player switched back to the game. If the sign-in's link doesn't follow within
+        /// `grace`, SignInAsync ends as "cancelled" instead of waiting out its timeout.
+        /// </summary>
+        public void PlayerReturned(TimeSpan grace)
+        {
+            if (_active is DeepLinkReceiver live) live.PlayerReturned(grace);
+        }
+
+        sealed class PendingSignIn
+        {
+            public string State, Verifier, Nonce, RedirectUri;
+            public DateTime CreatedUtc;
+        }
+
+        void SavePending(string state, string verifier, string nonce, string redirectUri)
+        {
+            _store.Save(_pendingKey, Json.Write(new Dictionary<string, object>
+            {
+                ["state"] = state, ["verifier"] = verifier, ["nonce"] = nonce, ["redirectUri"] = redirectUri,
+                ["created"] = DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+            }));
+        }
+
+        PendingSignIn LoadPending()
+        {
+            var saved = _store.Load(_pendingKey);
+            if (string.IsNullOrEmpty(saved)) return null;
+            try
+            {
+                var map = Json.ParseObject(saved);
+                return new PendingSignIn
+                {
+                    State = Json.Str(map, "state"), Verifier = Json.Str(map, "verifier"), Nonce = Json.Str(map, "nonce"),
+                    RedirectUri = Json.Str(map, "redirectUri"),
+                    CreatedUtc = DateTime.Parse(Json.Str(map, "created"), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind),
+                };
+            }
+            catch (Exception e) when (e is FormatException || e is ArgumentNullException)
+            {
+                ClearPending();
+                return null;
+            }
+        }
+
+        void ClearPending()
+        {
+            if (_store.Load(_pendingKey) != null) _store.Delete(_pendingKey);
         }
 
         /// <summary>The last steps of a sign-in, once a code is back. Public for tests and custom flows.</summary>

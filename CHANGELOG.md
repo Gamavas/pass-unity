@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-11-30)
+
+- Android and iOS: sign in through the system browser and a link back to the game (`com.studio.game:/pass`, from your bundle ID; set `RedirectUri` to change it). The sign-in finishes even if the phone closed the game meanwhile, and coming back without finishing ends `SignInAsync` as `cancelled` instead of leaving it waiting. See "Mobile" in the README.
+- Desktop: `LoopbackPath` is now used (it was ignored).
+- Test mode: set `Test = true` in `GamavasPassOptions`. `PurchaseAsync` opens a free test checkout (only for you and the testers you add in the developer portal) and `OwnsAsync` checks test purchases only. Turn it off before you ship.
+
 ## 0.2.0 (2026-11-15)
 
 - Paid games: `OwnsAsync` and `PurchaseAsync`. The checkout is a Gamavas popup on WebGL and the player's browser on desktop (card or purchased coins).

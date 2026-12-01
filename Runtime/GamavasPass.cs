@@ -12,14 +12,24 @@ namespace Gamavas.Pass
         public string Issuer = PassApi.DefaultIssuer;
         /// <summary>Send play time for your analytics while a signed-in player plays. Never earns XP.</summary>
         public bool Analytics = true;
+        /// <summary>
+        /// Test mode: OwnsAsync and PurchaseAsync use free test purchases, only for you and the testers
+        /// you add in the developer portal. Turn it off before you ship.
+        /// </summary>
+        public bool Test = false;
         /// <summary>Desktop: the path on http://127.0.0.1/ that sign-in returns to. Register http://127.0.0.1/ for your app.</summary>
         public string LoopbackPath = "/";
+        /// <summary>
+        /// Android and iOS: the link sign-in returns to. Default: your bundle ID in lower case, then
+        /// :/pass (com.studio.game:/pass). Register it for your app, and add its scheme as a deep link.
+        /// </summary>
+        public string RedirectUri = null;
     }
 
     /// <summary>
     /// Sign in with Gamavas: player accounts, achievements and XP that carry across games.
     /// Call <see cref="Init"/> once (e.g. in your first scene), then use the async methods.
-    /// WebGL builds use the Gamavas script in the page; desktop builds use the system browser.
+    /// WebGL builds use the Gamavas script in the page; desktop and mobile builds use the system browser.
     /// </summary>
     public static class GamavasPass
     {
@@ -31,7 +41,10 @@ namespace Gamavas.Pass
         /// <summary>Raised on the main thread when the player signs in or out.</summary>
         public static event Action<Player> PlayerChanged;
 
-        /// <summary>Done once Gamavas is ready (WebGL: the script loaded and any sign-in finished).</summary>
+        /// <summary>
+        /// Done once Gamavas is ready (WebGL: the script loaded and any sign-in finished; mobile: a
+        /// sign-in that reopened the game finished).
+        /// </summary>
         public static Task Ready => Backend.Ready;
 
         public static void Init(string clientId, GamavasPassOptions options = null)
@@ -41,7 +54,7 @@ namespace Gamavas.Pass
 #if UNITY_WEBGL && !UNITY_EDITOR
             _backend = new WebGLBackend(clientId, options);
 #else
-            _backend = new NativeBackend(clientId, options);
+            _backend = new NativeBackend(clientId, options, mobile: Application.isMobilePlatform && !Application.isEditor);
 #endif
             _backend.PlayerChanged += player => PlayerChanged?.Invoke(player);
         }
@@ -50,7 +63,7 @@ namespace Gamavas.Pass
 
         /// <summary>
         /// Signs the player in. WebGL: a small Gamavas popup (call it from a click, or use
-        /// GamavasSignInButton). Desktop: the system browser, then back to the game.
+        /// GamavasSignInButton). Desktop and mobile: the system browser, then back to the game.
         /// </summary>
         public static Task<Player> SignInAsync(bool askForEmail = false) => Backend.SignInAsync(askForEmail);
 

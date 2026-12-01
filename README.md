@@ -4,7 +4,7 @@ Sign in with Gamavas for Unity games: player accounts, achievements and XP that 
 
 - **WebGL**: the Gamavas popup, through the Gamavas script in your page.
 - **Windows, macOS, Linux** (and the editor): the system browser, then back to the game.
-- Mobile isn't supported yet.
+- **Android, iOS**: the system browser, then a link back to the game.
 
 Unity 2021.3 or later.
 
@@ -13,10 +13,10 @@ Unity 2021.3 or later.
 In Unity: **Window → Package Manager → + → Add package from git URL…**:
 
 ```
-https://github.com/Gamavas/pass-unity.git#v0.2.0
+https://github.com/Gamavas/pass-unity.git#v0.3.0
 ```
 
-Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.2.0"`.
+Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.3.0"`.
 
 ## 1. Connect your game
 
@@ -24,6 +24,7 @@ At [developer.gamavas.fun](https://developer.gamavas.fun), connect your game lis
 
 - **WebGL**: the exact page your game runs on, e.g. `https://your-game.example/`.
 - **Desktop**: `http://127.0.0.1/` (any port works, as the standard for desktop apps allows).
+- **Android, iOS**: your bundle ID in lower case, then `:/pass`, e.g. `com.studio.game:/pass`. See [Mobile](#mobile).
 
 ## 2. Sign players in
 
@@ -83,13 +84,15 @@ Set a price on your app's **Store** page in the developer portal, then:
 ```csharp
 if (!await GamavasPass.OwnsAsync())
 {
-    bool bought = await GamavasPass.PurchaseAsync(); // WebGL: popup (call from a click). Desktop: browser.
+    bool bought = await GamavasPass.PurchaseAsync(); // WebGL: popup (call from a click). Desktop, mobile: browser.
     if (!bought) return;                            // closed, or didn't buy
 }
 StartGame();
 ```
 
-Players pay by card or with purchased Gamavas coins; you get 90% of the price. On desktop, `PurchaseAsync` checks every few seconds until the game is owned (up to 15 minutes).
+Players pay by card or with purchased Gamavas coins; you get 90% of the price. On desktop and mobile, `PurchaseAsync` checks every few seconds until the game is owned (up to 15 minutes).
+
+**Mobile stores:** the App Store and Google Play have their own rules for selling digital content inside apps, and buying through Gamavas's checkout can break them. Check their rules before you call `PurchaseAsync` in a store build. `OwnsAsync` is fine everywhere, so a game bought on the web still unlocks.
 
 ## WebGL: add the script to your template
 
@@ -104,6 +107,28 @@ The SDK loads it itself if it's missing, but in the `<head>` the sign-in popup c
 ## Desktop
 
 Sign-in opens the player's browser (never a web view inside the game, so players can trust the page and use their saved passwords). Gamavas sends them back to `http://127.0.0.1:<port>/` on their own computer, the game picks up the result and the browser tab says they can close it. The player is remembered in `PlayerPrefs`.
+
+## Mobile
+
+Sign-in opens the player's browser. Gamavas sends them back to your app's own link, `com.studio.game:/pass?code=…`, which the system opens in your game, and the SDK finishes the sign-in. PKCE stops another app that claims the same link from using what it catches.
+
+1. **Register the link** in the developer portal under **Where sign-in returns**: your bundle ID (**Player Settings → Other Settings → Package Name / Bundle Identifier**) in lower case, then `:/pass`. A bundle ID with an underscore can't be a link: set your own with `new GamavasPassOptions { RedirectUri = "com.studio.game:/pass" }` (a reverse domain name you own, one slash).
+2. **iOS:** in **Player Settings → Other Settings → Supported URL schemes**, add the scheme: `com.studio.game` (the part before the colon).
+3. **Android:** add the scheme to your main activity in `Assets/Plugins/Android/AndroidManifest.xml` (turn on **Custom Main Manifest** in **Player Settings → Publishing Settings** to get one), inside the `<activity>` that has the `LAUNCHER` intent filter:
+
+   ```xml
+   <intent-filter>
+     <action android:name="android.intent.action.VIEW" />
+     <category android:name="android.intent.category.DEFAULT" />
+     <category android:name="android.intent.category.BROWSABLE" />
+     <data android:scheme="com.studio.game" />
+   </intent-filter>
+   ```
+
+**When the player doesn't come straight back:**
+
+- If they return to the game without finishing, `SignInAsync` fails with code `cancelled` after about 2 seconds, so your button doesn't stay stuck. If they then finish in the browser after all, the link still signs them in and `PlayerChanged` fires.
+- Phones sometimes close a game while the browser is open. The sign-in is saved first, so when the link starts the game again, the SDK finishes it. `await GamavasPass.Ready` after `Init` if your first scene needs to know.
 
 ## Analytics
 

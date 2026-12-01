@@ -14,7 +14,7 @@ namespace Gamavas.Pass
     /// </summary>
     sealed class WebGLBackend : IPassBackend
     {
-        [DllImport("__Internal")] static extern void GamavasPass_Init(string clientId, string issuer, int analytics);
+        [DllImport("__Internal")] static extern void GamavasPass_Init(string clientId, string issuer, int analytics, int test);
         [DllImport("__Internal")] static extern void GamavasPass_SignIn(int id, int email);
         [DllImport("__Internal")] static extern void GamavasPass_SignOut(int id);
         [DllImport("__Internal")] static extern void GamavasPass_Unlock(int id, string key, int notify);
@@ -34,7 +34,7 @@ namespace Gamavas.Pass
         public WebGLBackend(string clientId, GamavasPassOptions options)
         {
             GamavasPassBridge.Create(this);
-            GamavasPass_Init(clientId, options.Issuer, options.Analytics ? 1 : 0);
+            GamavasPass_Init(clientId, options.Issuer, options.Analytics ? 1 : 0, options.Test ? 1 : 0);
         }
 
         Task<object> Request(Action<int> call)

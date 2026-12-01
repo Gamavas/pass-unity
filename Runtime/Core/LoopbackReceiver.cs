@@ -12,10 +12,12 @@ namespace Gamavas.Pass.Core
     /// 127.0.0.1 at a free port, which Gamavas accepts for an app that registered http://127.0.0.1/.
     /// Only this machine can reach it.
     /// </summary>
-    public sealed class LoopbackReceiver : IDisposable
+    public sealed class LoopbackReceiver : IRedirectReceiver
     {
         readonly HttpListener _listener = new HttpListener();
         public string RedirectUri { get; }
+        /// <summary>The listener lives in this process: a restarted game can't finish the sign-in.</summary>
+        public bool SurvivesRestart => false;
 
         public LoopbackReceiver(string path = "/")
         {

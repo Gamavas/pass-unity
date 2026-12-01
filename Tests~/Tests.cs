@@ -45,6 +45,7 @@ static class Program
         PkceTests();
         await LoopbackTests();
         await ClientTests();
+        await MobileTests();
         if (args.Contains("live")) await LiveTests.Run(Check);
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -197,6 +198,7 @@ static class Program
         client4.PurchasePollInterval = TimeSpan.FromMilliseconds(50);
         Check("purchase: not owned first", !await client4.OwnsAsync());
         Check("purchase: opens the checkout and returns true once owned", await client4.PurchaseAsync() && checkoutOpened == "https://g.example/pass/checkout?client_id=c1");
+        Check("purchase: test mode opens the test checkout", new PassApi("c1", "https://g.example/api/auth", null, true).CheckoutUrl == "https://g.example/pass/checkout?client_id=c1&mode=test");
         var fake5 = new FakeGamavas();
         var client5 = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake5)), new MemoryTokenStore(), url => true);
         await client5.FinishAsync("code", "v", "http://127.0.0.1:1/", "n1");
@@ -224,7 +226,179 @@ static class Program
         });
         var p3 = await client3.SignInAsync(email: true);
         Check("desktop flow: browser opens, the loopback catches the code, the player is signed in", p3.handle == "ace" && opened.Contains("scope=openid%20profile%20offline_access%20progress%20email"));
+
+        using (var receiver = new LoopbackReceiver("game/cb"))
+        {
+            Check("loopback: uses the path it's given", receiver.RedirectUri.EndsWith("/game/cb/"));
+        }
     }
+
+    const string App = "com.studio.game:/pass";
+
+    /// <summary>The query of the authorize URL a sign-in opened.</summary>
+    static System.Collections.Specialized.NameValueCollection AuthorizeQuery(string url) =>
+        System.Web.HttpUtility.ParseQueryString(new Uri(url).Query);
+
+    static async Task MobileTests()
+    {
+        // Redirect addresses: the same rule as Gamavas's (RFC 8252 reverse-domain schemes).
+        Check("mobile urls: redirect from the bundle ID, in lower case", PassUrls.AppRedirect("com.Studio.Game") == App);
+        Check("mobile urls: a bundle ID that can't be a scheme gives none", PassUrls.AppRedirect("com.studio.my_game") == null && PassUrls.AppRedirect("game") == null);
+        Check("mobile urls: what counts as an app redirect",
+            PassUrls.IsAppRedirect(App) && !PassUrls.IsAppRedirect("com.studio.game://pass") && !PassUrls.IsAppRedirect("com.studio.game:pass")
+            && !PassUrls.IsAppRedirect("mygame:/pass") && !PassUrls.IsAppRedirect("https://game.example/"));
+        Check("mobile urls: reads a return's query",
+            PassUrls.TryParseRedirect("COM.Studio.Game:/pass?state=a%20b&code=x+y&code=ignored", App, out var q) && q["state"] == "a b" && q["code"] == "x y");
+        Check("mobile urls: another address isn't a return",
+            !PassUrls.TryParseRedirect("com.studio.game:/other?code=x", App, out _) && !PassUrls.TryParseRedirect("com.evil.game:/pass?code=x", App, out _));
+
+        // The options a game gives at Init.
+        Check("mobile options: default from the bundle ID", NativeBackendRedirect(new Gamavas.Pass.GamavasPassOptions()) == "com.example.game:/pass");
+        Check("mobile options: the scheme is lowered, the path kept", NativeBackendRedirect(new Gamavas.Pass.GamavasPassOptions { RedirectUri = "Com.Studio.Game:/Back" }) == "com.studio.game:/Back");
+        await Expect<ArgumentException>("mobile options: a web address is refused", () => { NativeBackendRedirect(new Gamavas.Pass.GamavasPassOptions { RedirectUri = "https://game.example/" }); return Task.CompletedTask; });
+
+        // The receiver on its own.
+        using (var receiver = new DeepLinkReceiver(App))
+        {
+            var waiting = receiver.WaitForCodeAsync("good", TimeSpan.FromSeconds(10));
+            Check("deep link: another sign-in's state is ignored", !receiver.Deliver(App + "?state=other&code=evil") && !waiting.IsCompleted);
+            Check("deep link: another app's link is ignored", !receiver.Deliver("com.other.app:/pass?state=good&code=evil") && !waiting.IsCompleted);
+            Check("deep link: the return gives the code", receiver.Deliver(App + "?state=good&code=abc") && await waiting == "abc");
+            Check("deep link: nothing waiting, nothing taken", !receiver.Deliver(App + "?state=good&code=again"));
+        }
+        using (var receiver = new DeepLinkReceiver(App))
+        {
+            var waiting = receiver.WaitForCodeAsync("s", TimeSpan.FromSeconds(10));
+            receiver.Deliver(App + "?state=s&error=access_denied");
+            await Expect<GamavasPassException>("deep link: a declined sign-in is reported", () => waiting, e => e.Code == "access_denied");
+        }
+        using (var receiver = new DeepLinkReceiver(App))
+        {
+            await Expect<GamavasPassException>("deep link: gives up after the timeout", () => receiver.WaitForCodeAsync("s", TimeSpan.FromMilliseconds(200)), e => e.Code == "timeout");
+            var waiting = receiver.WaitForCodeAsync("s", TimeSpan.FromSeconds(10));
+            receiver.PlayerReturned(TimeSpan.FromMilliseconds(100));
+            await Expect<GamavasPassException>("deep link: back in the game with no link ends the wait", () => waiting, e => e.Code == "cancelled");
+            var again = receiver.WaitForCodeAsync("t", TimeSpan.FromSeconds(10));
+            receiver.PlayerReturned(TimeSpan.FromMilliseconds(300));
+            receiver.Deliver(App + "?state=t&code=fast");
+            Check("deep link: a link inside the grace still signs in", await again == "fast");
+        }
+
+        // The whole mobile flow: the browser opens, the system brings the game back with the link.
+        {
+            var fake = new FakeGamavas();
+            var store = new MemoryTokenStore();
+            var receiver = new DeepLinkReceiver(App);
+            PassClient client = null;
+            string opened = null;
+            client = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake)), store, url =>
+            {
+                opened = url;
+                var q = AuthorizeQuery(url);
+                fake.Nonce = q["nonce"];
+                Check("mobile flow: the sign-in is saved before the browser opens", store.Load("gamavas-pass:pending:c1") != null);
+                _ = Task.Run(async () => { await Task.Delay(100); await client.HandleRedirectAsync(App + "?state=" + q["state"] + "&code=xyz"); });
+                return true;
+            }, () => receiver);
+            var player = await client.SignInAsync();
+            Check("mobile flow: the link signs the player in", player.handle == "ace" && AuthorizeQuery(opened)["redirect_uri"] == App);
+            Check("mobile flow: nothing left saved", store.Load("gamavas-pass:pending:c1") == null);
+        }
+
+        // The phone closed the game while the browser was open: the link starts it again.
+        {
+            var fake = new FakeGamavas();
+            var store = new MemoryTokenStore();
+            string state = null;
+            var before = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake)), store, url =>
+            {
+                var q = AuthorizeQuery(url);
+                state = q["state"];
+                fake.Nonce = q["nonce"];
+                return true;
+            }, () => new DeepLinkReceiver(App));
+            using (var killed = new CancellationTokenSource(100))
+            {
+                await Expect<GamavasPassException>("restart: the first run never sees the link", () => before.SignInAsync(cancel: killed.Token), e => e.Code == "cancelled");
+            }
+            var after = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake)), store, url => true, () => new DeepLinkReceiver(App));
+            Player changed = null;
+            after.PlayerChanged += p => changed = p;
+            Check("restart: an unrelated link does nothing", await after.HandleRedirectAsync("com.studio.game:/shop?item=1") == null);
+            Check("restart: a link with another state does nothing", await after.HandleRedirectAsync(App + "?state=forged&code=evil") == null);
+            var link = App + "?state=" + state + "&code=xyz";
+            var player = await after.HandleRedirectAsync(link);
+            Check("restart: the next run finishes the sign-in", player?.handle == "ace" && changed == player && after.Player == player);
+            var tokenCalls = fake.Calls.Count(c => c.EndsWith("/oauth2/token"));
+            Check("restart: the same link twice signs in once", await after.HandleRedirectAsync(link) == null && fake.Calls.Count(c => c.EndsWith("/oauth2/token")) == tokenCalls);
+        }
+
+        // Back in the game, the sign-in gave up; then the player finished in the browser after all.
+        {
+            var fake = new FakeGamavas();
+            var receiver = new DeepLinkReceiver(App);
+            string state = null;
+            var client = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake)), new MemoryTokenStore(), url =>
+            {
+                var q = AuthorizeQuery(url);
+                state = q["state"];
+                fake.Nonce = q["nonce"];
+                _ = Task.Run(async () => { await Task.Delay(50); receiver.PlayerReturned(TimeSpan.FromMilliseconds(50)); });
+                return true;
+            }, () => receiver);
+            await Expect<GamavasPassException>("late link: coming back without it ends SignInAsync", () => client.SignInAsync(), e => e.Code == "cancelled");
+            var player = await client.HandleRedirectAsync(App + "?state=" + state + "&code=xyz");
+            Check("late link: arriving afterwards still signs the player in", player?.handle == "ace" && client.Player == player);
+        }
+
+        // Declined: reported, and nothing is kept for later.
+        {
+            var store = new MemoryTokenStore();
+            var receiver = new DeepLinkReceiver(App);
+            PassClient client = null;
+            client = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(new FakeGamavas())), store, url =>
+            {
+                var q = AuthorizeQuery(url);
+                _ = Task.Run(async () => { await Task.Delay(50); await client.HandleRedirectAsync(App + "?state=" + q["state"] + "&error=access_denied"); });
+                return true;
+            }, () => receiver);
+            await Expect<GamavasPassException>("declined: SignInAsync reports it", () => client.SignInAsync(), e => e.Code == "access_denied");
+            Check("declined: nothing left saved", store.Load("gamavas-pass:pending:c1") == null);
+        }
+
+        // An old saved sign-in isn't finished (its code has expired anyway).
+        {
+            var fake = new FakeGamavas();
+            var store = new MemoryTokenStore();
+            string state = null;
+            var client = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake)), store, url =>
+            {
+                state = AuthorizeQuery(url)["state"];
+                return true;
+            }, () => new DeepLinkReceiver(App));
+            using (var killed = new CancellationTokenSource(50))
+            {
+                try { await client.SignInAsync(cancel: killed.Token); } catch (GamavasPassException) { }
+            }
+            client.PendingLifetime = TimeSpan.Zero;
+            Check("expired: an old sign-in's link does nothing", await client.HandleRedirectAsync(App + "?state=" + state + "&code=xyz") == null && !fake.Calls.Any(c => c.EndsWith("/oauth2/token")));
+        }
+
+        // Through Unity: the backend hears the system's link and the game's focus.
+        {
+            UnityEngine.Application.identifier = "com.studio.game";
+            UnityEngine.Application.absoluteURL = "";
+            var backend = new Gamavas.Pass.NativeBackend("c-unity", new Gamavas.Pass.GamavasPassOptions { Analytics = false }, mobile: true);
+            UnityEngine.Application.OpenedUrls.Clear();
+            var signIn = backend.SignInAsync(false);
+            var url = UnityEngine.Application.OpenedUrls.LastOrDefault() ?? "";
+            Check("unity mobile: opens the browser with the app's redirect", AuthorizeQuery(url)["redirect_uri"] == App);
+            UnityEngine.Application.ActivateDeepLink(App + "?state=" + AuthorizeQuery(url)["state"] + "&error=access_denied");
+            await Expect<GamavasPassException>("unity mobile: the system's link reaches the sign-in", () => signIn, e => e.Code == "access_denied");
+        }
+    }
+
+    static string NativeBackendRedirect(Gamavas.Pass.GamavasPassOptions options) => Gamavas.Pass.NativeBackend.MobileRedirect(options);
 }
 
 /// <summary>

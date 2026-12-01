@@ -31,7 +31,14 @@ namespace UnityEngine
     {
         public static readonly List<string> OpenedUrls = new List<string>();
         public static bool isFocused = true;
+        public static bool isMobilePlatform = false;
+        public static bool isEditor = false;
+        public static string identifier = "com.Example.Game";
+        public static string absoluteURL = "";
+        public static event Action<string> deepLinkActivated;
         public static void OpenURL(string url) => OpenedUrls.Add(url);
+        /// <summary>Test helper: the system opening the game with a link, as Unity reports it.</summary>
+        public static void ActivateDeepLink(string url) => deepLinkActivated?.Invoke(url);
     }
 
     public static class PlayerPrefs

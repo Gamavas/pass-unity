@@ -47,7 +47,7 @@ var GamavasPassLib = {
     },
   },
 
-  GamavasPass_Init: function (clientIdPtr, issuerPtr, analytics) {
+  GamavasPass_Init: function (clientIdPtr, issuerPtr, analytics, test) {
     var clientId = UTF8ToString(clientIdPtr);
     var issuer = UTF8ToString(issuerPtr);
     function start() {
@@ -55,6 +55,7 @@ var GamavasPassLib = {
         clientId: clientId,
         issuer: issuer,
         analytics: !!analytics,
+        test: !!test,
         redirectUri: location.origin + location.pathname,
       });
       GP.pass.onChange(function (player) {

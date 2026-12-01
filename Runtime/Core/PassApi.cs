@@ -29,10 +29,13 @@ namespace Gamavas.Pass.Core
         public string Issuer { get; }
         public string ClientId { get; }
         public string ApiBase { get; }
+        /// <summary>Test mode: ownership and checkout use test purchases.</summary>
+        public bool Test { get; }
 
-        public PassApi(string clientId, string issuer = DefaultIssuer, HttpClient http = null)
+        public PassApi(string clientId, string issuer = DefaultIssuer, HttpClient http = null, bool test = false)
         {
             ClientId = clientId ?? throw new ArgumentNullException(nameof(clientId));
+            Test = test;
             Issuer = (issuer ?? DefaultIssuer).TrimEnd('/');
             ApiBase = PassUrls.ApiBase(Issuer);
             _http = http ?? new HttpClient();
@@ -108,14 +111,14 @@ namespace Gamavas.Pass.Core
             return UnlockResult.From(await ApiAsync(HttpMethod.Post, "/achievements/" + Uri.EscapeDataString(key) + "/unlock", accessToken));
         }
 
-        /// <summary>Whether the player owns your game (bought it, or it's free).</summary>
+        /// <summary>Whether the player owns your game (bought it, or it's free). In test mode, test purchases only.</summary>
         public async Task<bool> OwnsAsync(string accessToken)
         {
-            return Json.Bool(await ApiAsync(HttpMethod.Get, "/entitlement", accessToken), "owned");
+            return Json.Bool(await ApiAsync(HttpMethod.Get, Test ? "/entitlement?mode=test" : "/entitlement", accessToken), "owned");
         }
 
-        /// <summary>The page where a player buys your game (card or purchased coins).</summary>
-        public string CheckoutUrl => PassUrls.Site(Issuer) + "/pass/checkout?client_id=" + Uri.EscapeDataString(ClientId);
+        /// <summary>The page where a player buys your game (card or purchased coins; a test purchase in test mode).</summary>
+        public string CheckoutUrl => PassUrls.Site(Issuer) + "/pass/checkout?client_id=" + Uri.EscapeDataString(ClientId) + (Test ? "&mode=test" : "");
 
         public async Task<string> BeatAsync(string accessToken, string sessionId)
         {
@@ -193,6 +196,60 @@ namespace Gamavas.Pass.Core
             var trimmed = issuer.TrimEnd('/');
             return trimmed.EndsWith("/api/auth", StringComparison.Ordinal) ? trimmed.Substring(0, trimmed.Length - "/api/auth".Length) : trimmed;
         }
+
+        static readonly System.Text.RegularExpressions.Regex AppScheme =
+            new System.Text.RegularExpressions.Regex("^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$");
+
+        /// <summary>
+        /// A mobile app's redirect from its bundle ID: com.Studio.Game → com.studio.game:/pass
+        /// (lower case, as Gamavas stores it). Null if the ID can't be a scheme (e.g. it has an underscore).
+        /// </summary>
+        public static string AppRedirect(string bundleId, string path = "/pass")
+        {
+            var scheme = (bundleId ?? "").Trim().ToLowerInvariant();
+            if (!AppScheme.IsMatch(scheme)) return null;
+            if (!path.StartsWith("/")) path = "/" + path;
+            return scheme + ":" + path;
+        }
+
+        /// <summary>Whether `uri` is a mobile app redirect Gamavas accepts: com.studio.game:/pass.</summary>
+        public static bool IsAppRedirect(string uri)
+        {
+            var colon = (uri ?? "").IndexOf(':');
+            if (colon <= 0) return false;
+            var rest = uri.Substring(colon + 1);
+            return AppScheme.IsMatch(uri.Substring(0, colon)) && rest.StartsWith("/") && !rest.StartsWith("//") && !uri.Contains("#");
+        }
+
+        /// <summary>
+        /// If `url` is a return to `redirectUri` (same address, any query), its query parameters.
+        /// The scheme is compared without case, as the system does when it opens the app.
+        /// </summary>
+        public static bool TryParseRedirect(string url, string redirectUri, out Dictionary<string, string> query)
+        {
+            query = null;
+            if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(redirectUri)) return false;
+            var mark = url.IndexOf('?');
+            var address = mark < 0 ? url : url.Substring(0, mark);
+            var hash = address.IndexOf('#');
+            if (hash >= 0) address = address.Substring(0, hash);
+            if (!string.Equals(address, redirectUri, StringComparison.OrdinalIgnoreCase)) return false;
+            query = new Dictionary<string, string>();
+            if (mark < 0) return true;
+            var text = url.Substring(mark + 1);
+            var end = text.IndexOf('#');
+            if (end >= 0) text = text.Substring(0, end);
+            foreach (var pair in text.Split('&'))
+            {
+                if (pair.Length == 0) continue;
+                var eq = pair.IndexOf('=');
+                var key = Decode(eq < 0 ? pair : pair.Substring(0, eq));
+                if (!query.ContainsKey(key)) query[key] = eq < 0 ? "" : Decode(pair.Substring(eq + 1));
+            }
+            return true;
+        }
+
+        static string Decode(string value) => Uri.UnescapeDataString(value.Replace('+', ' '));
 
         public static string Authorize(string issuer, string clientId, string redirectUri, IEnumerable<string> scopes, string state, string nonce, string challenge)
         {

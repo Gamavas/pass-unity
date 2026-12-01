@@ -1,6 +1,6 @@
 {
   "name": "fun.gamavas.pass",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "Gamavas Pass",
   "description": "Sign in with Gamavas for Unity games: player accounts, achievements and XP that carry across games.",
   "unity": "2021.3",
