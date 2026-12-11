@@ -23,6 +23,9 @@ namespace Gamavas.Pass
         [DllImport("__Internal")] static extern void GamavasPass_Owns(int id);
         [DllImport("__Internal")] static extern void GamavasPass_Purchase(int id);
         [DllImport("__Internal")] static extern void GamavasPass_AccessToken(int id);
+        [DllImport("__Internal")] static extern void GamavasPass_Items(int id);
+        [DllImport("__Internal")] static extern void GamavasPass_Buy(int id, string key, int quantity);
+        [DllImport("__Internal")] static extern void GamavasPass_Consume(int id, string key, int quantity);
 
         readonly TaskCompletionSource<bool> _ready = new TaskCompletionSource<bool>();
         readonly Dictionary<int, TaskCompletionSource<object>> _pending = new Dictionary<int, TaskCompletionSource<object>>();
@@ -73,6 +76,14 @@ namespace Gamavas.Pass
         public async Task<bool> PurchaseAsync() => await Request(GamavasPass_Purchase) is bool owned && owned;
 
         public async Task<string> GetAccessTokenAsync() => await Request(GamavasPass_AccessToken) as string;
+
+        public async Task<List<Item>> ItemsAsync() => Item.FromList(await Request(GamavasPass_Items));
+
+        public async Task<bool> BuyAsync(string key, int quantity) =>
+            await Request(id => GamavasPass_Buy(id, key, quantity)) is bool bought && bought;
+
+        public async Task<int> ConsumeAsync(string key, int quantity) =>
+            await Request(id => GamavasPass_Consume(id, key, quantity)) is double left ? (int)left : 0;
 
         internal void OnReady(string json)
         {

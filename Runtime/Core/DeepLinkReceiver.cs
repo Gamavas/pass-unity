@@ -8,7 +8,7 @@ namespace Gamavas.Pass.Core
     /// <summary>Where a sign-in comes back to: a loopback address (desktop) or a deep link (mobile).</summary>
     public interface IRedirectReceiver : IDisposable
     {
-        /// <summary>The redirect_uri sent to Gamavas. Registered for the app in the developer portal.</summary>
+        /// <summary>The redirect_uri sent to Gamavas. Registered for the app in Gamavas Creators.</summary>
         string RedirectUri { get; }
 
         /// <summary>

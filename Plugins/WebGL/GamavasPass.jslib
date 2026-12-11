@@ -1,4 +1,4 @@
-// Gamavas Pass for Unity WebGL: calls the Gamavas script (sdk/pass.js) in the page. Replies go to
+// Gamavas Passport for Unity WebGL: calls the Gamavas script (sdk/pass.js) in the page. Replies go to
 // the GamavasPassBridge object through SendMessage, as JSON.
 var GamavasPassLib = {
   $GP: {
@@ -128,6 +128,29 @@ var GamavasPassLib = {
       GP.onGesture(function () {
         GP.reply(id, pass.purchase());
       });
+    });
+  },
+
+  GamavasPass_Items: function (id) {
+    GP.withPass(function (pass) {
+      GP.reply(id, pass.items());
+    });
+  },
+
+  // Gamavas's item checkout is a popup: same click rule as signing in.
+  GamavasPass_Buy: function (id, keyPtr, quantity) {
+    var key = UTF8ToString(keyPtr);
+    GP.withPass(function (pass) {
+      GP.onGesture(function () {
+        GP.reply(id, pass.buy(key, { quantity: quantity }));
+      });
+    });
+  },
+
+  GamavasPass_Consume: function (id, keyPtr, quantity) {
+    var key = UTF8ToString(keyPtr);
+    GP.withPass(function (pass) {
+      GP.reply(id, pass.consume(key, quantity));
     });
   },
 

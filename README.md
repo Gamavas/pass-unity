@@ -1,4 +1,4 @@
-# Gamavas Pass for Unity
+# Gamavas Passport for Unity
 
 Sign in with Gamavas for Unity games: player accounts, achievements and XP that carry across games.
 
@@ -13,14 +13,14 @@ Unity 2021.3 or later.
 In Unity: **Window → Package Manager → + → Add package from git URL…**:
 
 ```
-https://github.com/Gamavas/pass-unity.git#v0.4.0
+https://github.com/Gamavas/pass-unity.git#v0.5.0
 ```
 
-Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.4.0"`.
+Or add it to `Packages/manifest.json`: `"fun.gamavas.pass": "https://github.com/Gamavas/pass-unity.git#v0.5.0"`.
 
 ## 1. Connect your game
 
-At [developer.gamavas.fun](https://developer.gamavas.fun), connect your game listing. You get a client ID; it's public, so it's fine in your game. Under **Where sign-in returns**, add:
+At [creators.gamavas.fun](https://creators.gamavas.fun), connect your game listing. You get a client ID; it's public, so it's fine in your game. Under **Where sign-in returns**, add:
 
 - **WebGL**: the exact page your game runs on, e.g. `https://your-game.example/`.
 - **Desktop**: `http://127.0.0.1/` (any port works, as the standard for desktop apps allows).
@@ -63,7 +63,7 @@ A returning player stays signed in: check `GamavasPass.Player` (WebGL: after `aw
 
 ## 3. Achievements and XP
 
-Add achievements to your app in the developer portal, then:
+Add achievements to your app in Gamavas Creators, then:
 
 ```csharp
 UnlockResult result = await GamavasPass.UnlockAsync("first-win");
@@ -79,7 +79,7 @@ Achievements marked "only your server" can't be unlocked from the game: unlock t
 
 ## 4. Paid games
 
-Set a price on your app's **Store** page in the developer portal, then:
+Set a price on your app's **Store** page in Gamavas Creators, then:
 
 ```csharp
 if (!await GamavasPass.OwnsAsync())
@@ -90,9 +90,27 @@ if (!await GamavasPass.OwnsAsync())
 StartGame();
 ```
 
-Players pay by card or with purchased Gamavas coins; you get 90% of the price. On desktop and mobile, `PurchaseAsync` checks every few seconds until the game is owned (up to 15 minutes).
+Players pay with Gams; you get 90% of the price. On desktop and mobile, `PurchaseAsync` checks every few seconds until the game is owned (up to 15 minutes).
 
 **Mobile stores:** the App Store and Google Play have their own rules for selling digital content inside apps, and buying through Gamavas's checkout can break them. Check their rules before you call `PurchaseAsync` in a store build. `OwnsAsync` is fine everywhere, so a game bought on the web still unlocks.
+
+## 5. Items
+
+Sell items inside your game for Gams: skins, upgrades, potions. Define them on your app's **Items** page in [Gamavas Creators](https://creators.gamavas.fun). Gamavas shows the price and asks the player to confirm, so your game never takes Gams itself. You keep 90%.
+
+```csharp
+if (!await GamavasPass.OwnsAsync("gold-sword"))
+{
+    // From a button press: on WebGL the checkout is a popup.
+    if (await GamavasPass.BuyAsync("gold-sword")) Equip("gold-sword");
+}
+
+await GamavasPass.BuyAsync("potion", 5);                 // consumables stack
+int left = await GamavasPass.ConsumeAsync("potion");     // use one up
+List<Item> items = await GamavasPass.ItemsAsync();       // every item, with what the player holds
+```
+
+**Permanent** items are owned once; **consumable** ones stack (up to 99 per purchase) and your game uses them up. In test mode, items are free for you and your testers, in a separate test inventory. See [Selling items](https://docs.gamavas.fun/pass/items).
 
 ## WebGL: add the script to your template
 
@@ -112,7 +130,7 @@ Sign-in opens the player's browser (never a web view inside the game, so players
 
 Sign-in opens the player's browser. Gamavas sends them back to your app's own link, `com.studio.game:/pass?code=…`, which the system opens in your game, and the SDK finishes the sign-in. PKCE stops another app that claims the same link from using what it catches.
 
-1. **Register the link** in the developer portal under **Where sign-in returns**: your bundle ID (**Player Settings → Other Settings → Package Name / Bundle Identifier**) in lower case, then `:/pass`. A bundle ID with an underscore can't be a link: set your own with `new GamavasPassOptions { RedirectUri = "com.studio.game:/pass" }` (a reverse domain name you own, one slash).
+1. **Register the link** in Gamavas Creators under **Where sign-in returns**: your bundle ID (**Player Settings → Other Settings → Package Name / Bundle Identifier**) in lower case, then `:/pass`. A bundle ID with an underscore can't be a link: set your own with `new GamavasPassOptions { RedirectUri = "com.studio.game:/pass" }` (a reverse domain name you own, one slash).
 2. **iOS:** in **Player Settings → Other Settings → Supported URL schemes**, add the scheme: `com.studio.game` (the part before the colon).
 3. **Android:** add the scheme to your main activity in `Assets/Plugins/Android/AndroidManifest.xml` (turn on **Custom Main Manifest** in **Player Settings → Publishing Settings** to get one), inside the `<activity>` that has the `LAUNCHER` intent filter:
 

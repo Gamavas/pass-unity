@@ -286,6 +286,40 @@ namespace Gamavas.Pass.Core
             return false;
         }
 
+        public Task<List<Item>> ItemsAsync() => Call(token => _api.ItemsAsync(token));
+
+        /// <summary>How many of an item the player holds (0 if none).</summary>
+        public async Task<int> QuantityAsync(string key)
+        {
+            var item = (await ItemsAsync()).Find(i => i.key == key);
+            return item?.quantity ?? 0;
+        }
+
+        public Task<int> ConsumeAsync(string key, int quantity = 1) => Call(token => _api.ConsumeAsync(token, key, quantity));
+
+        /// <summary>
+        /// Opens Gamavas's checkout for an item in the player's browser and resolves true once they
+        /// hold `quantity` more of it. Like PurchaseAsync it asks until then, the timeout passes
+        /// (false) or `cancel` is triggered.
+        /// </summary>
+        public async Task<bool> BuyAsync(string key, int quantity = 1, CancellationToken cancel = default)
+        {
+            var before = await QuantityAsync(key);
+            if (_openBrowser != null && !_openBrowser(_api.ItemCheckoutUrl(key, quantity))) throw new GamavasPassException("browser", "Couldn't open the browser.");
+            var until = DateTime.UtcNow + PurchaseTimeout;
+            while (DateTime.UtcNow < until && !cancel.IsCancellationRequested)
+            {
+                try { await Task.Delay(PurchasePollInterval, cancel); }
+                catch (TaskCanceledException) { break; }
+                try
+                {
+                    if (await QuantityAsync(key) > before) return true;
+                }
+                catch (GamavasPassException e) when (e.Code == "network") { }
+            }
+            return false;
+        }
+
         /// <summary>Records play time for the developer's analytics. Call every 30 seconds while playing.</summary>
         public async Task BeatAsync()
         {

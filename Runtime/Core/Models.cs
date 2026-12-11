@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Gamavas.Pass.Core
 {
@@ -82,6 +83,38 @@ namespace Gamavas.Pass.Core
         }
     }
 
+    /// <summary>One of your game's items, with what the player holds (see Gamavas Creators → Items).</summary>
+    [Serializable]
+    public class Item
+    {
+        public string key;
+        public string name;
+        public string description;
+        public string iconUrl;
+        /// <summary>The price in Gams (100 Gams = $1).</summary>
+        public int priceGams;
+        /// <summary>"permanent" (owned once) or "consumable" (stacks, used up).</summary>
+        public string kind;
+        /// <summary>False once you stop selling it (players keep what they bought).</summary>
+        public bool onSale;
+        /// <summary>1 for an owned permanent item; the count for a consumable.</summary>
+        public int quantity;
+        public bool owned;
+
+        internal static Item From(Dictionary<string, object> m)
+        {
+            return new Item
+            {
+                key = Json.Str(m, "key"), name = Json.Str(m, "name"), description = Json.Str(m, "description"),
+                iconUrl = Json.Str(m, "iconUrl"), priceGams = Json.Int(m, "priceGams"), kind = Json.Str(m, "kind"),
+                onSale = Json.Bool(m, "onSale"), quantity = Json.Int(m, "quantity"), owned = Json.Bool(m, "owned"),
+            };
+        }
+
+        internal static List<Item> FromList(object value) =>
+            (value as List<object> ?? new List<object>()).OfType<Dictionary<string, object>>().Select(From).ToList();
+    }
+
     [Serializable]
     public class Progress
     {
@@ -104,14 +137,15 @@ namespace Gamavas.Pass.Core
 
     /// <summary>
     /// Why something failed. <see cref="Code"/> is one of: popup_closed, access_denied, timeout,
-    /// signed_out, forbidden, not_found, rate_limited, bad_request, network, or what Gamavas returned.
+    /// signed_out, forbidden, not_found, conflict, rate_limited, bad_request, network, or what Gamavas
+    /// returned.
     /// </summary>
     public class GamavasPassException : Exception
     {
         public string Code { get; }
 
         public GamavasPassException(string code, string message = null)
-            : base(message ?? (code == "access_denied" ? "The player declined." : "Gamavas Pass: " + code))
+            : base(message ?? (code == "access_denied" ? "The player declined." : "Gamavas Passport: " + code))
         {
             Code = code;
         }

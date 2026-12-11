@@ -74,6 +74,9 @@ namespace Gamavas.Pass
         public Task<Progress> ProgressAsync() => _client.ProgressAsync();
         public Task<bool> OwnsAsync() => _client.OwnsAsync();
         public Task<bool> PurchaseAsync() => _client.PurchaseAsync();
+        public Task<List<Item>> ItemsAsync() => _client.ItemsAsync();
+        public Task<bool> BuyAsync(string key, int quantity) => _client.BuyAsync(key, quantity);
+        public Task<int> ConsumeAsync(string key, int quantity) => _client.ConsumeAsync(key, quantity);
         public Task<string> GetAccessTokenAsync() => _client.GetAccessTokenAsync();
     }
 

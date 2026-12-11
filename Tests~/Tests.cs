@@ -1,4 +1,4 @@
-// Tests for the Gamavas Pass Unity SDK's core, run outside Unity:
+// Tests for the Gamavas Passport Unity SDK's core, run outside Unity:
 //   dotnet run                 unit tests (no network)
 //   dotnet run -- live          also signs in against Gamavas, given GAMAVAS_* variables (see LiveTests)
 using System;
@@ -114,6 +114,11 @@ static class Program
         public int EntitlementChecks;
         /// <summary>The game counts as owned after this many entitlement checks.</summary>
         public int OwnedAfter = int.MaxValue;
+        public int ItemChecks;
+        /// <summary>Potions held; the sword counts as bought after this many item checks.</summary>
+        public int Potions = 3;
+        public int SwordAfter = int.MaxValue;
+        public string LastBody;
 
         static string IdToken(string nonce) =>
             "x." + Pkce.Base64Url(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["iss"] = "https://g.example/api/auth", ["aud"] = "c1", ["nonce"] = nonce }))) + ".y";
@@ -141,6 +146,20 @@ static class Program
             else if (path.EndsWith("/achievements")) json = "{\"achievements\":[{\"key\":\"win\",\"name\":\"Win\",\"xp\":20,\"unlocked\":true}]}";
             else if (path.EndsWith("/me")) json = "{\"id\":\"u1\",\"xp\":30,\"level\":1,\"title\":\"Rookie\",\"toNextLevel\":20}";
             else if (path.EndsWith("/sessions/beat")) json = "{\"sessionId\":\"s1\"}";
+            else if (path.EndsWith("/items/potion/consume"))
+            {
+                LastBody = body + " " + request.RequestUri.Query;
+                var n = (int)(double)Json.ParseObject(body)["quantity"];
+                if (n > Potions) { status = HttpStatusCode.Conflict; json = "{\"error\":\"The player doesn't have that many.\"}"; }
+                else { Potions -= n; json = "{\"key\":\"potion\",\"quantity\":" + Potions + "}"; }
+            }
+            else if (path.EndsWith("/items"))
+            {
+                ItemChecks++;
+                var sword = ItemChecks > SwordAfter ? 1 : 0;
+                json = "{\"items\":[{\"key\":\"gold-sword\",\"name\":\"Gold sword\",\"description\":\"\",\"iconUrl\":null,\"priceGams\":500,\"kind\":\"permanent\",\"onSale\":true,\"quantity\":" + sword + ",\"owned\":" + (sword > 0 ? "true" : "false") + "}," +
+                    "{\"key\":\"potion\",\"name\":\"Potion\",\"description\":\"Heals\",\"iconUrl\":null,\"priceGams\":50,\"kind\":\"consumable\",\"onSale\":true,\"quantity\":" + Potions + ",\"owned\":" + (Potions > 0 ? "true" : "false") + "}],\"livemode\":true}";
+            }
             else if (path.EndsWith("/entitlement")) { EntitlementChecks++; json = "{\"owned\":" + (EntitlementChecks > OwnedAfter ? "true" : "false") + ",\"free\":false,\"priceCents\":499}"; }
             else if (path.EndsWith("/oauth2/revoke")) json = "{}";
             else { status = HttpStatusCode.NotFound; json = "{}"; }
@@ -212,6 +231,19 @@ static class Program
             client5.PurchaseTimeout = TimeSpan.FromMinutes(5);
             Check("purchase: false when the game cancels", !await client5.PurchaseAsync(cancel.Token));
         }
+
+        // Items: the inventory, using up consumables, and buying through Gamavas's checkout.
+        var fake6 = new FakeGamavas { SwordAfter = 2 };
+        string itemCheckout = null;
+        var client6 = new PassClient(new PassApi("c1", "https://g.example/api/auth", new HttpClient(fake6)), new MemoryTokenStore(), url => { itemCheckout = url; return true; });
+        await client6.FinishAsync("code", "v", "http://127.0.0.1:1/", "n1");
+        client6.PurchasePollInterval = TimeSpan.FromMilliseconds(50);
+        var items = await client6.ItemsAsync();
+        Check("items: the inventory", items.Count == 2 && items[1].key == "potion" && items[1].quantity == 3 && items[1].kind == "consumable" && items[0].priceGams == 500 && !items[0].owned);
+        Check("items: consume returns what's left", await client6.ConsumeAsync("potion", 2) == 1 && fake6.LastBody.Contains("\"quantity\":2"));
+        await Expect<GamavasPassException>("items: using more than they hold is a conflict", () => client6.ConsumeAsync("potion", 5), e => e.Code == "conflict");
+        Check("items: buying opens the item checkout and returns true once held", await client6.BuyAsync("gold-sword") && itemCheckout == "https://g.example/pass/checkout?client_id=c1&item=gold-sword&quantity=1");
+        Check("items: test mode uses the test checkout", new PassApi("c1", "https://g.example/api/auth", null, true).ItemCheckoutUrl("potion", 5) == "https://g.example/pass/checkout?client_id=c1&item=potion&quantity=5&mode=test");
 
         // The full desktop flow, with a fake browser that follows the authorize URL to the loopback.
         var fake3 = new FakeGamavas();

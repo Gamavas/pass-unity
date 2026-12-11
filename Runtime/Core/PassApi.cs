@@ -18,7 +18,7 @@ namespace Gamavas.Pass.Core
     }
 
     /// <summary>
-    /// The Gamavas sign-in and Pass API over HTTP. Plain .NET (HttpClient), so it works in Unity on
+    /// The Gamavas sign-in and Passport API over HTTP. Plain .NET (HttpClient), so it works in Unity on
     /// desktop and mobile, and in tests without Unity.
     /// </summary>
     public class PassApi
@@ -117,8 +117,29 @@ namespace Gamavas.Pass.Core
             return Json.Bool(await ApiAsync(HttpMethod.Get, Test ? "/entitlement?mode=test" : "/entitlement", accessToken), "owned");
         }
 
-        /// <summary>The page where a player buys your game (card or purchased coins; a test purchase in test mode).</summary>
+        /// <summary>The page where a player buys your game with Gams (a test purchase in test mode).</summary>
         public string CheckoutUrl => PassUrls.Site(Issuer) + "/pass/checkout?client_id=" + Uri.EscapeDataString(ClientId) + (Test ? "&mode=test" : "");
+
+        /// <summary>The page where a player buys one of your items: Gamavas shows it and asks them to confirm.</summary>
+        public string ItemCheckoutUrl(string key, int quantity) =>
+            PassUrls.Site(Issuer) + "/pass/checkout?client_id=" + Uri.EscapeDataString(ClientId) +
+            "&item=" + Uri.EscapeDataString(key) + "&quantity=" + quantity + (Test ? "&mode=test" : "");
+
+        /// <summary>Your game's items, with what the player holds. In test mode, the test inventory.</summary>
+        public async Task<List<Item>> ItemsAsync(string accessToken)
+        {
+            var body = await ApiAsync(HttpMethod.Get, Test ? "/items?mode=test" : "/items", accessToken);
+            return Item.FromList(body.TryGetValue("items", out var v) ? v : null);
+        }
+
+        /// <summary>Uses up some of a consumable the player holds; returns how many are left.</summary>
+        public async Task<int> ConsumeAsync(string accessToken, string key, int quantity)
+        {
+            var json = Json.Write(new Dictionary<string, object> { ["quantity"] = quantity });
+            var path = "/items/" + Uri.EscapeDataString(key) + "/consume" + (Test ? "?mode=test" : "");
+            var body = await ApiAsync(HttpMethod.Post, path, accessToken, new StringContent(json, Encoding.UTF8, "application/json"));
+            return Json.Int(body, "quantity");
+        }
 
         public async Task<string> BeatAsync(string accessToken, string sessionId)
         {
@@ -149,7 +170,7 @@ namespace Gamavas.Pass.Core
 
         static readonly Dictionary<int, string> ApiErrors = new Dictionary<int, string>
         {
-            [400] = "bad_request", [401] = "signed_out", [403] = "forbidden", [404] = "not_found", [429] = "rate_limited",
+            [400] = "bad_request", [401] = "signed_out", [403] = "forbidden", [404] = "not_found", [409] = "conflict", [429] = "rate_limited",
         };
 
         static GamavasPassException ApiError(HttpResponseMessage res, Dictionary<string, object> body)
@@ -182,7 +203,7 @@ namespace Gamavas.Pass.Core
 
     public static class PassUrls
     {
-        /// <summary>The Gamavas Pass API next to the issuer: …/api/auth → …/api/pass/v1.</summary>
+        /// <summary>The Gamavas Passport API next to the issuer: …/api/auth → …/api/pass/v1.</summary>
         public static string ApiBase(string issuer)
         {
             var trimmed = issuer.TrimEnd('/');
